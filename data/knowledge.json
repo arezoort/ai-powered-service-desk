@@ -1,0 +1,18 @@
+[
+  {
+    "id": "login",
+    "text": "If a verification code does not arrive, verify the registered phone number, wait two minutes, and request a new code. Contact technical support if the issue persists."
+  },
+  {
+    "id": "password",
+    "text": "Reset your password using the Forgot Password link. Never share passwords or verification codes."
+  },
+  {
+    "id": "tracking",
+    "text": "Track a service request using its reference number in the request history page."
+  },
+  {
+    "id": "outage",
+    "text": "For a service outage, record the affected service and error message and contact technical support."
+  }
+]
