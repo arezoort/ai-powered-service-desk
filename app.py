@@ -8,10 +8,18 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, Field
+from typing import Literal
+from tools import TICKET_TOOL, lookup_ticket
+import chromadb
 
 load_dotenv()
 app = FastAPI(title="AI Service Desk")
 documents = json.loads((Path(__file__).parent / "data/knowledge.json").read_text())
+
+class Classification(BaseModel):
+    category: Literal['authentication', 'technical', 'tracking', 'other']
+    priority: Literal['low', 'medium', 'high']
+    summary: str
 
 class Request(BaseModel):
     message: str = Field(min_length=3, max_length=4000)
@@ -30,14 +38,21 @@ def embed(texts):
     return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
 
 @lru_cache(maxsize=1)
-def document_vectors():
-    return embed([doc["text"] for doc in documents])
+def collection():
+    database = chromadb.EphemeralClient()
+    index = database.get_or_create_collection("support", embedding_function=None,
+                                               metadata={"hnsw:space": "cosine"})
+    index.upsert(ids=[doc["id"] for doc in documents],
+                 documents=[doc["text"] for doc in documents],
+                 embeddings=embed([doc["text"] for doc in documents]))
+    return index
 
 def retrieve(message, limit=2):
     query = embed([message])[0]
-    ranked = sorted(zip(documents, document_vectors()),
-                    key=lambda pair: cosine(query, pair[1]), reverse=True)
-    return [doc for doc, vector in ranked[:limit]]
+    result = collection().query(query_embeddings=[query],
+                                n_results=min(limit, len(documents)))
+    return [{"id": key, "text": value}
+            for key, value in zip(result["ids"][0], result["documents"][0])]
 
 @app.get("/health")
 def health():
@@ -72,6 +87,36 @@ def classify(request: Request):
             response_format={"type": "json_object"},
             temperature=0
         )
-        return json.loads(result.choices[0].message.content or "{}")
+        return Classification.model_validate_json(result.choices[0].message.content or "{}")
     except (OpenAIError, ValueError):
         raise HTTPException(502, "AI classification failed.")
+
+@app.post("/assistant")
+def assistant(request: Request):
+    try:
+        ai = client()
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        messages = [
+            {"role": "system", "content": "You are a demo support assistant. Use lookup_ticket only for synthetic DEMO references explicitly supplied by the user. Never invent ticket status. For other questions suggest /answer. Never request secrets."},
+            {"role": "user", "content": request.message}
+        ]
+        response = ai.chat.completions.create(model=model, messages=messages,
+                                               tools=[TICKET_TOOL], temperature=0)
+        message = response.choices[0].message
+        if not message.tool_calls:
+            return {"answer": message.content, "tool_used": False}
+        messages.append(message.model_dump(exclude_none=True))
+        for call in message.tool_calls:
+            args = json.loads(call.function.arguments)
+            reference = args.get("reference", "")
+            if (call.function.name == "lookup_ticket" and isinstance(reference, str)
+                    and reference.upper() in request.message.upper()):
+                result = lookup_ticket(reference)
+            else:
+                result = {"status": "invalid_reference"}
+            messages.append({"role": "tool", "tool_call_id": call.id,
+                             "content": json.dumps(result)})
+        final = ai.chat.completions.create(model=model, messages=messages, temperature=0)
+        return {"answer": final.choices[0].message.content, "tool_used": True}
+    except (OpenAIError, ValueError):
+        raise HTTPException(502, "AI assistant request failed.")
