@@ -56,3 +56,18 @@ Tests do not require a paid API key. Live AI calls require separate manual verif
 ## Scope and limitations
 
 All documents and tickets are synthetic. ChromaDB uses an in-memory collection rebuilt when the process restarts. Retrieved sources are candidates, not verified citations. This is a learning and portfolio prototype, not a production service: authentication, rate limiting, persistent storage, comprehensive evaluation and monitoring are not included. Do not send real personal data or secrets to the API.
+
+## Free local-model demo (Google Colab)
+
+The RAG demo also runs without an OpenAI API key using Qwen2.5-1.5B-Instruct, Sentence Transformers (all-MiniLM-L6-v2), ChromaDB and Gradio. Select a GPU runtime in Colab and run:
+
+```python
+!git clone https://github.com/arezoort/ai-powered-service-desk.git
+!pip -q install chromadb sentence-transformers transformers gradio
+import sys
+sys.path.insert(0, "/content/ai-powered-service-desk")
+from local_ui import build_demo
+build_demo().launch(share=True)
+```
+
+The original local RAG demo was manually exercised on a Tesla T4 with login verification and request tracking questions. Both retrieved relevant knowledge and generated answers. The tracking answer also included unnecessary outage information; the prompt was subsequently tightened and needs retesting. The Gradio URL is temporary. The free demo covers RAG question answering, not the OpenAI-based classification or function-calling endpoints. GPU availability is subject to Colab quotas.
