@@ -71,3 +71,7 @@ build_demo().launch(share=True)
 ```
 
 The original local RAG demo was manually exercised on a Tesla T4 with login verification and request tracking questions. Both retrieved relevant knowledge and generated answers. The tracking answer also included unnecessary outage information; the prompt was subsequently tightened and needs retesting. The Gradio URL is temporary. The free demo covers RAG question answering, not the OpenAI-based classification or function-calling endpoints. GPU availability is subject to Colab quotas.
+
+## Offline ticket triage
+
+The Gradio demo now displays a deterministic category, priority and short summary alongside the RAG answer. This keyword-based baseline requires no API key and is not an LLM classifier. Unit tests cover authentication, tracking, outages and other requests. The updated UI still needs an end-to-end GPU smoke test. The paid API endpoints remain optional and have not been live-verified.
